@@ -1,0 +1,367 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Data;
+using Microsoft.Data.SqlClient;
+using BilgislemEnvanter.Models;
+
+namespace BilgislemEnvanter.Data
+{
+    public class VeritabaniYardimcisi
+    {
+        private readonly string _baglantiCumlesi =
+            @"Server=(localdb)\MSSQLLocalDB;Database=BilgiIslemEnvanterDB;Integrated Security=True;TrustServerCertificate=True;";
+
+        public SqlConnection BaglantiGetir()
+        {
+            return new SqlConnection(_baglantiCumlesi);
+        }
+
+        public DataTable SorguCalistir(string sql, params SqlParameter[] parametreler)
+        {
+            DataTable dt = new DataTable();
+            using (SqlConnection conn = BaglantiGetir())
+            using (SqlCommand cmd = new SqlCommand(sql, conn))
+            {
+                if (parametreler != null)
+                    cmd.Parameters.AddRange(parametreler);
+
+                SqlDataAdapter da = new SqlDataAdapter(cmd);
+                da.Fill(dt);
+            }
+            return dt;
+        }
+
+        public int KomutCalistir(string sql, params SqlParameter[] parametreler)
+        {
+            using (SqlConnection conn = BaglantiGetir())
+            using (SqlCommand cmd = new SqlCommand(sql, conn))
+            {
+                if (parametreler != null)
+                    cmd.Parameters.AddRange(parametreler);
+
+                conn.Open();
+                return cmd.ExecuteNonQuery();
+            }
+        }
+
+        public object? TekDegerGetir(string sql, params SqlParameter[] parametreler)
+        {
+            using (SqlConnection conn = BaglantiGetir())
+            using (SqlCommand cmd = new SqlCommand(sql, conn))
+            {
+                if (parametreler != null)
+                    cmd.Parameters.AddRange(parametreler);
+
+                conn.Open();
+                return cmd.ExecuteScalar();
+            }
+        }
+
+        // ==================== BİRİM VE TEKNİSYENLER ====================
+
+        public DataTable BirimleriGetir()
+        {
+            return SorguCalistir("SELECT BirimId, BirimAdi, KatBilgisi FROM Birimler ORDER BY BirimAdi");
+        }
+
+        public void BirimEkle(Birim birim)
+        {
+            KomutCalistir(
+                "INSERT INTO Birimler (BirimAdi, KatBilgisi) VALUES (@ad, @kat)",
+                new SqlParameter("@ad", birim.BirimAdi),
+                new SqlParameter("@kat", (object?)birim.KatBilgisi ?? DBNull.Value));
+        }
+
+        public void BirimSil(int birimId)
+        {
+            KomutCalistir("DELETE FROM Birimler WHERE BirimId = @id",
+                new SqlParameter("@id", birimId));
+        }
+
+        public DataTable TeknisyenleriGetir()
+        {
+            return SorguCalistir("SELECT TeknisyenId, AdSoyad, Uzmanlik, AktifMi FROM Teknisyenler WHERE AktifMi = 1 ORDER BY AdSoyad");
+        }
+
+        public void TeknisyenEkle(Teknisyen teknisyen)
+        {
+            KomutCalistir(
+                "INSERT INTO Teknisyenler (AdSoyad, Uzmanlik, AktifMi) VALUES (@ad, @uzmanlik, 1)",
+                new SqlParameter("@ad", teknisyen.AdSoyad),
+                new SqlParameter("@uzmanlik", (object?)teknisyen.Uzmanlik ?? DBNull.Value));
+        }
+
+        public void TeknisyenSil(int teknisyenId)
+        {
+            KomutCalistir("DELETE FROM Teknisyenler WHERE TeknisyenId = @id",
+                new SqlParameter("@id", teknisyenId));
+        }
+
+        // ==================== CİHAZ İŞLEMLERİ (CRUD + HURDA) ====================
+
+        public bool SeriNoVarMi(string seriNo, int? haricCihazId = null)
+        {
+            string sql = haricCihazId.HasValue
+                ? "SELECT COUNT(*) FROM Cihazlar WHERE SeriNo = @seriNo AND CihazId <> @id"
+                : "SELECT COUNT(*) FROM Cihazlar WHERE SeriNo = @seriNo";
+
+            var parametreler = haricCihazId.HasValue
+                ? new[] { new SqlParameter("@seriNo", seriNo.Trim().ToUpper()), new SqlParameter("@id", haricCihazId.Value) }
+                : new[] { new SqlParameter("@seriNo", seriNo.Trim().ToUpper()) };
+
+            return Convert.ToInt32(TekDegerGetir(sql, parametreler) ?? 0) > 0;
+        }
+
+        public DataTable CihazlariGetir(string aramaMetni = "", int birimId = 0, string tur = "Tümü")
+        {
+            string sql = @"
+                SELECT c.CihazId, c.SeriNo, c.Ad, c.Tur, c.OzellikBilgisi, c.AlisTarihi,
+                       c.AlisBedeli, c.BakimPeriyoduAy, b.BirimAdi,
+                       CASE WHEN c.HurdaMi = 1 THEN 'Hurda' ELSE 'Aktif' END AS Durum,
+                       c.BirimId, c.HurdaMi
+                FROM Cihazlar c
+                INNER JOIN Birimler b ON c.BirimId = b.BirimId
+                WHERE (@arama = '' OR c.SeriNo LIKE '%' + @arama + '%' OR c.Ad LIKE '%' + @arama + '%')
+                  AND (@birimId = 0 OR c.BirimId = @birimId)
+                  AND (@tur = 'Tümü' OR c.Tur = @tur)
+                ORDER BY c.HurdaMi ASC, c.CihazId DESC";
+
+            return SorguCalistir(sql,
+                new SqlParameter("@arama", aramaMetni.Trim()),
+                new SqlParameter("@birimId", birimId),
+                new SqlParameter("@tur", tur));
+        }
+
+        public DataTable CihazSecimListesiGetir()
+        {
+            return SorguCalistir(@"
+                SELECT CihazId, (SeriNo + ' - ' + Ad) AS CihazEtiket,
+                       SeriNo, Ad, Tur, AlisTarihi, AlisBedeli, BakimPeriyoduAy, OzellikBilgisi
+                FROM Cihazlar
+                WHERE HurdaMi = 0
+                ORDER BY Ad");
+        }
+
+        public void CihazEkle(Cihaz cihaz)
+        {
+            if (SeriNoVarMi(cihaz.SeriNo))
+                throw new ArgumentException($"'{cihaz.SeriNo}' seri numarası sistemde zaten kayıtlı.");
+
+            string sql = @"
+                INSERT INTO Cihazlar (SeriNo, Ad, Tur, AlisTarihi, AlisBedeli, BakimPeriyoduAy, BirimId, OzellikBilgisi, HurdaMi)
+                VALUES (@seriNo, @ad, @tur, @alisTarihi, @bedel, @periyot, @birimId, @ozellik, 0)";
+
+            KomutCalistir(sql,
+                new SqlParameter("@seriNo", cihaz.SeriNo),
+                new SqlParameter("@ad", cihaz.Ad),
+                new SqlParameter("@tur", cihaz.Tur),
+                new SqlParameter("@alisTarihi", cihaz.AlisTarihi.Date),
+                new SqlParameter("@bedel", cihaz.AlisBedeli),
+                new SqlParameter("@periyot", cihaz.BakimPeriyodu()),
+                new SqlParameter("@birimId", cihaz.BirimId),
+                new SqlParameter("@ozellik", (object?)cihaz.OzellikBilgisi ?? DBNull.Value));
+        }
+
+        public void CihazGuncelle(Cihaz cihaz)
+        {
+            if (SeriNoVarMi(cihaz.SeriNo, cihaz.CihazId))
+                throw new ArgumentException($"'{cihaz.SeriNo}' seri numarası başka bir cihazda kullanılıyor.");
+
+            string sql = @"
+                UPDATE Cihazlar
+                SET SeriNo = @seriNo, Ad = @ad, Tur = @tur, AlisTarihi = @alisTarihi,
+                    AlisBedeli = @bedel, BakimPeriyoduAy = @periyot, BirimId = @birimId, OzellikBilgisi = @ozellik
+                WHERE CihazId = @id";
+
+            KomutCalistir(sql,
+                new SqlParameter("@id", cihaz.CihazId),
+                new SqlParameter("@seriNo", cihaz.SeriNo),
+                new SqlParameter("@ad", cihaz.Ad),
+                new SqlParameter("@tur", cihaz.Tur),
+                new SqlParameter("@alisTarihi", cihaz.AlisTarihi.Date),
+                new SqlParameter("@bedel", cihaz.AlisBedeli),
+                new SqlParameter("@periyot", cihaz.BakimPeriyodu()),
+                new SqlParameter("@birimId", cihaz.BirimId),
+                new SqlParameter("@ozellik", (object?)cihaz.OzellikBilgisi ?? DBNull.Value));
+        }
+
+        public void CihazHurdayaAyir(int cihazId)
+        {
+            KomutCalistir("UPDATE Cihazlar SET HurdaMi = 1 WHERE CihazId = @id",
+                new SqlParameter("@id", cihazId));
+        }
+
+        public void CihazSil(int cihazId)
+        {
+            KomutCalistir("DELETE FROM Cihazlar WHERE CihazId = @id",
+                new SqlParameter("@id", cihazId));
+        }
+
+        // ==================== ARIZA VE MALİYET İŞLEMLERİ ====================
+
+        public DataTable ArizalariGetir(string durumFiltresi = "Tümü")
+        {
+            string sql = @"
+                SELECT a.ArizaId, c.SeriNo, c.Ad AS CihazAdi, a.Aciklama, a.Durum,
+                       a.Maliyet, ISNULL(t.AdSoyad, 'Atanmadı') AS Teknisyen,
+                       a.BildirimTarihi, a.CihazId, a.TeknisyenId
+                FROM Arizalar a
+                INNER JOIN Cihazlar c ON a.CihazId = c.CihazId
+                LEFT JOIN Teknisyenler t ON a.TeknisyenId = t.TeknisyenId
+                WHERE (@durum = 'Tümü' OR a.Durum = @durum)
+                ORDER BY a.BildirimTarihi DESC";
+
+            return SorguCalistir(sql, new SqlParameter("@durum", durumFiltresi));
+        }
+
+        public List<Maliyet> CihazArizaMaliyetleriniGetir(int cihazId)
+        {
+            DataTable dt = SorguCalistir(
+                "SELECT Maliyet FROM Arizalar WHERE CihazId = @id",
+                new SqlParameter("@id", cihazId));
+
+            var liste = new List<Maliyet>();
+            foreach (DataRow row in dt.Rows)
+            {
+                decimal tutar = row["Maliyet"] == DBNull.Value ? 0 : Convert.ToDecimal(row["Maliyet"]);
+                liste.Add(new Maliyet(tutar));
+            }
+            return liste;
+        }
+
+        public void ArizaEkle(Ariza ariza)
+        {
+            string sql = @"
+                INSERT INTO Arizalar (CihazId, TeknisyenId, Aciklama, Durum, Maliyet)
+                VALUES (@cihazId, @teknisyenId, @aciklama, @durum, @maliyet)";
+
+            KomutCalistir(sql,
+                new SqlParameter("@cihazId", ariza.CihazId),
+                new SqlParameter("@teknisyenId", (object?)ariza.TeknisyenId ?? DBNull.Value),
+                new SqlParameter("@aciklama", ariza.Aciklama),
+                new SqlParameter("@durum", ariza.Durum),
+                new SqlParameter("@maliyet", ariza.ArizaMaliyeti.Tutar));
+        }
+
+        public void ArizaGuncelle(int arizaId, string yeniDurum, int? teknisyenId, decimal maliyet)
+        {
+            if (maliyet < 0)
+                throw new ArgumentException("Maliyet negatif olamaz.");
+
+            string sql = @"
+                UPDATE Arizalar
+                SET Durum = @durum, TeknisyenId = @teknisyenId, Maliyet = @maliyet
+                WHERE ArizaId = @id";
+
+            KomutCalistir(sql,
+                new SqlParameter("@id", arizaId),
+                new SqlParameter("@durum", yeniDurum),
+                new SqlParameter("@teknisyenId", (object?)teknisyenId ?? DBNull.Value),
+                new SqlParameter("@maliyet", maliyet));
+        }
+
+        public void ArizaSil(int arizaId)
+        {
+            KomutCalistir("DELETE FROM Arizalar WHERE ArizaId = @id",
+                new SqlParameter("@id", arizaId));
+        }
+
+        // ==================== BAKIM VE GECİKEN CİHAZLAR ====================
+
+        public DataTable BakimKayitlariniGetir()
+        {
+            string sql = @"
+                SELECT bk.BakimId, c.SeriNo, c.Ad AS CihazAdi, t.AdSoyad AS Teknisyen,
+                       bk.BakimTarihi, bk.Notlar
+                FROM BakimKayitlari bk
+                INNER JOIN Cihazlar c ON bk.CihazId = c.CihazId
+                INNER JOIN Teknisyenler t ON bk.TeknisyenId = t.TeknisyenId
+                ORDER BY bk.BakimTarihi DESC";
+
+            return SorguCalistir(sql);
+        }
+
+        public void BakimKaydiEkle(BakimKaydi bakim)
+        {
+            if (bakim.BakimTarihi.Date > DateTime.Today)
+                throw new ArgumentException("Bakım tarihi bugünden ileri olamaz.");
+
+            string sql = @"
+                INSERT INTO BakimKayitlari (CihazId, TeknisyenId, BakimTarihi, Notlar)
+                VALUES (@cihazId, @teknisyenId, @tarih, @notlar)";
+
+            KomutCalistir(sql,
+                new SqlParameter("@cihazId", bakim.CihazId),
+                new SqlParameter("@teknisyenId", bakim.TeknisyenId),
+                new SqlParameter("@tarih", bakim.BakimTarihi.Date),
+                new SqlParameter("@notlar", (object?)bakim.Notlar ?? DBNull.Value));
+        }
+
+        public DataTable BakimGecikenCihazlariGetir()
+        {
+            string sql = @"
+                SELECT c.CihazId, c.SeriNo, c.Ad AS CihazAdi, c.Tur, b.BirimAdi,
+                       c.BakimPeriyoduAy AS PeriyotAy,
+                       ISNULL(MAX(bk.BakimTarihi), c.AlisTarihi) AS SonBakimTarihi,
+                       DATEADD(MONTH, c.BakimPeriyoduAy, ISNULL(MAX(bk.BakimTarihi), c.AlisTarihi)) AS PlanlananBakim,
+                       DATEDIFF(DAY, GETDATE(), DATEADD(MONTH, c.BakimPeriyoduAy, ISNULL(MAX(bk.BakimTarihi), c.AlisTarihi))) AS KalanGun
+                FROM Cihazlar c
+                INNER JOIN Birimler b ON c.BirimId = b.BirimId
+                LEFT JOIN BakimKayitlari bk ON c.CihazId = bk.CihazId
+                WHERE c.HurdaMi = 0
+                GROUP BY c.CihazId, c.SeriNo, c.Ad, c.Tur, b.BirimAdi, c.BakimPeriyoduAy, c.AlisTarihi
+                ORDER BY KalanGun ASC";
+
+            return SorguCalistir(sql);
+        }
+
+        // ==================== RAPORLAR VE ÖZETLER ====================
+
+        public (int toplamCihaz, int hurdaCihaz, int acikAriza, int islemdeAriza, int cozulenAriza, int toplamBakim, decimal toplamMaliyet) GenelOzetGetir()
+        {
+            int toplamCihaz = Convert.ToInt32(TekDegerGetir("SELECT COUNT(*) FROM Cihazlar") ?? 0);
+            int hurdaCihaz = Convert.ToInt32(TekDegerGetir("SELECT COUNT(*) FROM Cihazlar WHERE HurdaMi = 1") ?? 0);
+            int acikAriza = Convert.ToInt32(TekDegerGetir("SELECT COUNT(*) FROM Arizalar WHERE Durum = 'Acik'") ?? 0);
+            int islemdeAriza = Convert.ToInt32(TekDegerGetir("SELECT COUNT(*) FROM Arizalar WHERE Durum = 'Islemde'") ?? 0);
+            int cozulenAriza = Convert.ToInt32(TekDegerGetir("SELECT COUNT(*) FROM Arizalar WHERE Durum IN ('Cozuldu', 'Kapali')") ?? 0);
+            int toplamBakim = Convert.ToInt32(TekDegerGetir("SELECT COUNT(*) FROM BakimKayitlari") ?? 0);
+            decimal toplamMaliyet = Convert.ToDecimal(TekDegerGetir("SELECT ISNULL(SUM(Maliyet), 0) FROM Arizalar") ?? 0m);
+
+            return (toplamCihaz, hurdaCihaz, acikAriza, islemdeAriza, cozulenAriza, toplamBakim, toplamMaliyet);
+        }
+
+        public DataTable BirimBazliDagilimGetir()
+        {
+            return SorguCalistir(@"
+                SELECT b.BirimAdi AS Birim, COUNT(c.CihazId) AS CihazSayisi,
+                       ISNULL(SUM(c.AlisBedeli), 0) AS ToplamDegerTL
+                FROM Birimler b
+                LEFT JOIN Cihazlar c ON b.BirimId = c.BirimId AND c.HurdaMi = 0
+                GROUP BY b.BirimAdi
+                ORDER BY CihazSayisi DESC");
+        }
+
+        public DataTable TurBazliDagilimGetir()
+        {
+            return SorguCalistir(@"
+                SELECT Tur AS CihazTuru, COUNT(*) AS Adet,
+                       ISNULL(SUM(AlisBedeli), 0) AS ToplamDegerTL
+                FROM Cihazlar
+                WHERE HurdaMi = 0
+                GROUP BY Tur
+                ORDER BY Adet DESC");
+        }
+
+        public DataTable EnCokArizaYapanCihazlarGetir()
+        {
+            return SorguCalistir(@"
+                SELECT c.SeriNo, c.Ad AS CihazAdi, c.Tur,
+                       COUNT(a.ArizaId) AS ArizaSayisi,
+                       ISNULL(SUM(a.Maliyet), 0) AS ToplamMaliyetTL
+                FROM Cihazlar c
+                INNER JOIN Arizalar a ON c.CihazId = a.CihazId
+                GROUP BY c.SeriNo, c.Ad, c.Tur
+                ORDER BY ArizaSayisi DESC, ToplamMaliyetTL DESC");
+        }
+    }
+}
