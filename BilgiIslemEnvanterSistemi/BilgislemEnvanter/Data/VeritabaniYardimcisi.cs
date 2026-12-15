@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Data;
+using System.IO;
 using Microsoft.Data.SqlClient;
 using BilgislemEnvanter.Models;
 
@@ -197,21 +198,45 @@ namespace BilgislemEnvanter.Data
                 new SqlParameter("@id", cihazId));
         }
 
-        // ==================== ARIZA VE MALİYET İŞLEMLERİ ====================
+        // ==================== ARIZA, MALİYET VE TESLİM GEÇMİŞİ ====================
 
-        public DataTable ArizalariGetir(string durumFiltresi = "Tümü")
+        public DataTable ArizalariGetir(string durumFiltresi = "Aktif")
         {
             string sql = @"
                 SELECT a.ArizaId, c.SeriNo, c.Ad AS CihazAdi, a.Aciklama, a.Durum,
                        a.Maliyet, ISNULL(t.AdSoyad, 'Atanmadı') AS Teknisyen,
-                       a.BildirimTarihi, a.CihazId, a.TeknisyenId
+                       a.BildirimTarihi, ISNULL(a.TeslimAlan, '-') AS TeslimAlan,
+                       ISNULL(a.CozumNotu, '-') AS CozumNotu, a.TeslimTarihi,
+                       a.CihazId, a.TeknisyenId
                 FROM Arizalar a
                 INNER JOIN Cihazlar c ON a.CihazId = c.CihazId
                 LEFT JOIN Teknisyenler t ON a.TeknisyenId = t.TeknisyenId
-                WHERE (@durum = 'Tümü' OR a.Durum = @durum)
+                WHERE (@durum = 'Tümü'
+                       OR (@durum = 'Aktif' AND a.Durum IN ('Acik', 'Islemde'))
+                       OR a.Durum = @durum)
                 ORDER BY a.BildirimTarihi DESC";
 
             return SorguCalistir(sql, new SqlParameter("@durum", durumFiltresi));
+        }
+
+        public DataTable TeslimGecmisiniGetir(string aramaMetni = "")
+        {
+            string sql = @"
+                SELECT a.ArizaId AS KayitNo, c.SeriNo, c.Ad AS CihazAdi,
+                       a.Aciklama AS Ariza, ISNULL(a.CozumNotu, '-') AS YapilanIslem,
+                       ISNULL(a.TeslimAlan, '-') AS TeslimAlan, a.Maliyet AS MaliyetTL,
+                       ISNULL(t.AdSoyad, 'Atanmadı') AS Teknisyen,
+                       a.BildirimTarihi, a.TeslimTarihi
+                FROM Arizalar a
+                INNER JOIN Cihazlar c ON a.CihazId = c.CihazId
+                LEFT JOIN Teknisyenler t ON a.TeknisyenId = t.TeknisyenId
+                WHERE a.Durum IN ('Cozuldu', 'Kapali')
+                  AND (@arama = '' OR c.SeriNo LIKE '%' + @arama + '%'
+                       OR c.Ad LIKE '%' + @arama + '%'
+                       OR ISNULL(a.TeslimAlan, '') LIKE '%' + @arama + '%')
+                ORDER BY ISNULL(a.TeslimTarihi, a.BildirimTarihi) DESC";
+
+            return SorguCalistir(sql, new SqlParameter("@arama", aramaMetni.Trim()));
         }
 
         public List<Maliyet> CihazArizaMaliyetleriniGetir(int cihazId)
@@ -243,21 +268,63 @@ namespace BilgislemEnvanter.Data
                 new SqlParameter("@maliyet", ariza.ArizaMaliyeti.Tutar));
         }
 
-        public void ArizaGuncelle(int arizaId, string yeniDurum, int? teknisyenId, decimal maliyet)
+        public void ArizaGuncelle(int arizaId, string yeniDurum, int? teknisyenId, decimal maliyet, string? cozumNotu = null, string? teslimAlan = null)
         {
             if (maliyet < 0)
                 throw new ArgumentException("Maliyet negatif olamaz.");
 
             string sql = @"
                 UPDATE Arizalar
-                SET Durum = @durum, TeknisyenId = @teknisyenId, Maliyet = @maliyet
+                SET Durum = @durum,
+                    TeknisyenId = @teknisyenId,
+                    Maliyet = @maliyet,
+                    CozumNotu = CASE WHEN @cozumNotu = '' THEN CozumNotu ELSE @cozumNotu END,
+                    TeslimAlan = CASE WHEN @teslimAlan = '' THEN TeslimAlan ELSE @teslimAlan END,
+                    TeslimTarihi = CASE WHEN @durum IN ('Cozuldu', 'Kapali') THEN ISNULL(TeslimTarihi, GETDATE()) ELSE TeslimTarihi END
                 WHERE ArizaId = @id";
 
             KomutCalistir(sql,
                 new SqlParameter("@id", arizaId),
                 new SqlParameter("@durum", yeniDurum),
                 new SqlParameter("@teknisyenId", (object?)teknisyenId ?? DBNull.Value),
-                new SqlParameter("@maliyet", maliyet));
+                new SqlParameter("@maliyet", maliyet),
+                new SqlParameter("@cozumNotu", (cozumNotu ?? "").Trim()),
+                new SqlParameter("@teslimAlan", (teslimAlan ?? "").Trim()));
+        }
+
+        public void ArizaTeslimEt(int arizaId, string cihazEtiket, int? teknisyenId, decimal maliyet, string cozumNotu, string teslimAlan)
+        {
+            if (maliyet < 0)
+                throw new ArgumentException("Maliyet negatif olamaz.");
+            if (string.IsNullOrWhiteSpace(teslimAlan))
+                throw new ArgumentException("Cihazı kime teslim ettiğinizi (Teslim Alan Kişi) yazmalısınız.");
+            if (string.IsNullOrWhiteSpace(cozumNotu))
+                throw new ArgumentException("Cihazı teslim etmeden önce yapılan işlemi (Çözüm Notu) yazmalısınız.");
+
+            string sql = @"
+                UPDATE Arizalar
+                SET Durum = 'Kapali',
+                    TeknisyenId = @teknisyenId,
+                    Maliyet = @maliyet,
+                    CozumNotu = @cozumNotu,
+                    TeslimAlan = @teslimAlan,
+                    TeslimTarihi = GETDATE()
+                WHERE ArizaId = @id";
+
+            KomutCalistir(sql,
+                new SqlParameter("@id", arizaId),
+                new SqlParameter("@teknisyenId", (object?)teknisyenId ?? DBNull.Value),
+                new SqlParameter("@maliyet", maliyet),
+                new SqlParameter("@cozumNotu", cozumNotu.Trim()),
+                new SqlParameter("@teslimAlan", teslimAlan.Trim()));
+
+            try
+            {
+                string logYolu = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "sistem_log.txt");
+                string satir = $"[{DateTime.Now:dd.MM.yyyy HH:mm:ss}] TESLİM KAYDI | Arıza#{arizaId} | Cihaz: {cihazEtiket} | Teslim Alan: {teslimAlan.Trim()} | Maliyet: {maliyet:N2} TL | İşlem: {cozumNotu.Trim()}";
+                File.AppendAllText(logYolu, satir + Environment.NewLine);
+            }
+            catch { }
         }
 
         public void ArizaSil(int arizaId)

@@ -1,17 +1,17 @@
 {
   "format": 1,
   "restore": {
-    "C:\\Users\\acarr\\OneDrive\\Desktop\\BilgiIslemEnvanterSistemi\\BilgislemEnvanter\\BilgislemEnvanter.csproj": {}
+    "C:\\Users\\acarr\\source\\repos\\racar44\\BilgiIslemEnvanterSistemi\\BilgiIslemEnvanterSistemi\\BilgislemEnvanter\\BilgislemEnvanter.csproj": {}
   },
   "projects": {
-    "C:\\Users\\acarr\\OneDrive\\Desktop\\BilgiIslemEnvanterSistemi\\BilgislemEnvanter\\BilgislemEnvanter.csproj": {
+    "C:\\Users\\acarr\\source\\repos\\racar44\\BilgiIslemEnvanterSistemi\\BilgiIslemEnvanterSistemi\\BilgislemEnvanter\\BilgislemEnvanter.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "C:\\Users\\acarr\\OneDrive\\Desktop\\BilgiIslemEnvanterSistemi\\BilgislemEnvanter\\BilgislemEnvanter.csproj",
+        "projectUniqueName": "C:\\Users\\acarr\\source\\repos\\racar44\\BilgiIslemEnvanterSistemi\\BilgiIslemEnvanterSistemi\\BilgislemEnvanter\\BilgislemEnvanter.csproj",
         "projectName": "BilgislemEnvanter",
-        "projectPath": "C:\\Users\\acarr\\OneDrive\\Desktop\\BilgiIslemEnvanterSistemi\\BilgislemEnvanter\\BilgislemEnvanter.csproj",
+        "projectPath": "C:\\Users\\acarr\\source\\repos\\racar44\\BilgiIslemEnvanterSistemi\\BilgiIslemEnvanterSistemi\\BilgislemEnvanter\\BilgislemEnvanter.csproj",
         "packagesPath": "C:\\Users\\acarr\\.nuget\\packages\\",
-        "outputPath": "C:\\Users\\acarr\\OneDrive\\Desktop\\BilgiIslemEnvanterSistemi\\BilgislemEnvanter\\obj\\",
+        "outputPath": "C:\\Users\\acarr\\source\\repos\\racar44\\BilgiIslemEnvanterSistemi\\BilgiIslemEnvanterSistemi\\BilgislemEnvanter\\obj\\",
         "projectStyle": "PackageReference",
         "fallbackFolders": [
           "C:\\Program Files (x86)\\Microsoft Visual Studio\\Shared\\NuGetPackages"
@@ -45,7 +45,7 @@
           "auditLevel": "low",
           "auditMode": "all"
         },
-        "SdkAnalysisLevel": "10.0.400"
+        "SdkAnalysisLevel": "11.0.100"
       },
       "frameworks": {
         "net10.0-windows": {
@@ -76,7 +76,7 @@
               "privateAssets": "none"
             }
           },
-          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\10.0.402/PortableRuntimeIdentifierGraph.json",
+          "runtimeIdentifierGraphPath": "C:\\Program Files\\dotnet\\sdk\\11.0.101/PortableRuntimeIdentifierGraph.json",
           "packagesToPrune": {
             "Microsoft.CSharp": "(,4.7.32767]",
             "Microsoft.VisualBasic": "(,10.4.32767]",

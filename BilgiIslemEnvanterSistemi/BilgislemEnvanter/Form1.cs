@@ -15,7 +15,10 @@ namespace BilgislemEnvanter
         private int? _seciliCihazId = null;
         private int? _seciliArizaId = null;
 
-        private TabControl tabAna = null!;
+        // Modern Üst Menü ve Sayfa Panelleri
+        private readonly Panel[] _sayfalar = new Panel[5];
+        private readonly Button[] _menuButonlari = new Button[5];
+        private readonly Panel[] _altCizgiler = new Panel[5];
 
         // Sekme 1: Cihaz Yönetimi
         private DataGridView dgvCihazlar = null!;
@@ -25,10 +28,10 @@ namespace BilgislemEnvanter
         private NumericUpDown nudAlisBedeli = null!;
         private Label lblOzellikBaslik = null!, lblOzetBilgi = null!;
 
-        // Sekme 2: Arıza Takip & Maliyet
-        private DataGridView dgvArizalar = null!;
+        // Sekme 2: Arıza Takip, Maliyet & Teslim Geçmişi
+        private DataGridView dgvArizalar = null!, dgvTeslimGecmisi = null!;
         private ComboBox cmbArizaCihaz = null!, cmbArizaTeknisyen = null!, cmbArizaDurum = null!, cmbArizaFiltre = null!;
-        private TextBox txtArizaAciklama = null!;
+        private TextBox txtArizaAciklama = null!, txtTeslimAlan = null!, txtCozumNotu = null!, txtTeslimArama = null!;
         private NumericUpDown nudArizaMaliyet = null!;
         private Label lblArizaCihazBilgi = null!, lblArizaMaliyetOzet = null!;
 
@@ -56,101 +59,255 @@ namespace BilgislemEnvanter
         private void ArayuzuOlustur()
         {
             Text = "Bilgi İşlem Envanter ve Arıza Takip Sistemi";
-            Size = new Size(1180, 700);
+            Size = new Size(1280, 780);
+            MinimumSize = new Size(1120, 680);
             StartPosition = FormStartPosition.CenterScreen;
             Font = new Font("Segoe UI", 9.5f);
+            BackColor = Color.FromArgb(244, 246, 250);
 
-            tabAna = new TabControl { Dock = DockStyle.Fill };
-
-            TabPage tpCihaz = new TabPage("1. Envanter (Cihazlar)");
-            TabPage tpAriza = new TabPage("2. Arıza Takip & Maliyet");
-            TabPage tpBakim = new TabPage("3. Bakım & Gecikenler");
-            TabPage tpTanim = new TabPage("4. Birim & Teknisyen");
-            TabPage tpRapor = new TabPage("5. Özet & Raporlar");
-
-            CihazSekmesiniKur(tpCihaz);
-            ArizaSekmesiniKur(tpAriza);
-            BakimSekmesiniKur(tpBakim);
-            TanimSekmesiniKur(tpTanim);
-            RaporSekmesiniKur(tpRapor);
-
-            tabAna.TabPages.AddRange(new[] { tpCihaz, tpAriza, tpBakim, tpTanim, tpRapor });
-            tabAna.SelectedIndexChanged += (s, e) =>
+            // Üst Navigasyon Çubuğu (5 eşit, büyük ve belirgin buton)
+            TableLayoutPanel pnlUstMenu = new TableLayoutPanel
             {
-                if (tabAna.SelectedIndex == 2) BakimVerileriniYenile();
-                else if (tabAna.SelectedIndex == 4) RaporlariYenile();
+                Dock = DockStyle.Top,
+                Height = 56,
+                ColumnCount = 5,
+                RowCount = 1,
+                BackColor = Color.FromArgb(24, 38, 58),
+                Padding = new Padding(0),
+                Margin = new Padding(0)
+            };
+            pnlUstMenu.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+
+            string[] menuBasliklari =
+            {
+                "1. ENVANTER (CİHAZLAR)",
+                "2. ARIZA && TESLİM GEÇMİŞİ",
+                "3. BAKIM && GECİKENLER",
+                "4. BİRİM && TEKNİSYEN",
+                "5. ÖZET && RAPORLAR"
             };
 
-            Controls.Add(tabAna);
+            for (int i = 0; i < 5; i++)
+            {
+                int secimIndex = i;
+                pnlUstMenu.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20f));
+
+                Panel pnlKutu = new Panel
+                {
+                    Dock = DockStyle.Fill,
+                    Margin = new Padding(0, 0, 1, 0),
+                    BackColor = Color.FromArgb(24, 38, 58)
+                };
+
+                Panel pnlCizgi = new Panel
+                {
+                    Dock = DockStyle.Bottom,
+                    Height = 4,
+                    BackColor = Color.Transparent
+                };
+
+                Button btn = new Button
+                {
+                    Text = menuBasliklari[i],
+                    Dock = DockStyle.Fill,
+                    FlatStyle = FlatStyle.Flat,
+                    ForeColor = Color.FromArgb(215, 224, 236),
+                    BackColor = Color.FromArgb(28, 44, 68),
+                    Cursor = Cursors.Hand,
+                    Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                    TabStop = false
+                };
+                btn.FlatAppearance.BorderSize = 0;
+                btn.FlatAppearance.MouseOverBackColor = Color.FromArgb(42, 74, 118);
+                btn.Click += (s, e) => SekmeGec(secimIndex);
+
+                pnlKutu.Controls.Add(btn);
+                pnlKutu.Controls.Add(pnlCizgi);
+
+                _menuButonlari[i] = btn;
+                _altCizgiler[i] = pnlCizgi;
+
+                pnlUstMenu.Controls.Add(pnlKutu, i, 0);
+            }
+
+            // İçerik Alanı (5 Sayfa Paneli)
+            Panel pnlIcerik = new Panel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = Color.FromArgb(244, 246, 250)
+            };
+
+            for (int i = 0; i < 5; i++)
+            {
+                _sayfalar[i] = new Panel
+                {
+                    Dock = DockStyle.Fill,
+                    Visible = (i == 0),
+                    BackColor = Color.FromArgb(244, 246, 250)
+                };
+                pnlIcerik.Controls.Add(_sayfalar[i]);
+            }
+
+            CihazSekmesiniKur(_sayfalar[0]);
+            ArizaSekmesiniKur(_sayfalar[1]);
+            BakimSekmesiniKur(_sayfalar[2]);
+            TanimSekmesiniKur(_sayfalar[3]);
+            RaporSekmesiniKur(_sayfalar[4]);
+
+            Controls.Add(pnlIcerik);
+            Controls.Add(pnlUstMenu);
+
+            SekmeGec(0);
+        }
+
+        private void SekmeGec(int index)
+        {
+            for (int i = 0; i < 5; i++)
+            {
+                bool aktif = (i == index);
+                _sayfalar[i].Visible = aktif;
+
+                if (aktif)
+                {
+                    _menuButonlari[i].BackColor = Color.FromArgb(30, 115, 200);
+                    _menuButonlari[i].ForeColor = Color.White;
+                    _menuButonlari[i].Font = new Font("Segoe UI", 10f, FontStyle.Bold);
+                    _altCizgiler[i].BackColor = Color.FromArgb(255, 198, 45);
+                }
+                else
+                {
+                    _menuButonlari[i].BackColor = Color.FromArgb(28, 44, 68);
+                    _menuButonlari[i].ForeColor = Color.FromArgb(205, 216, 232);
+                    _menuButonlari[i].Font = new Font("Segoe UI", 9.5f, FontStyle.Regular);
+                    _altCizgiler[i].BackColor = Color.Transparent;
+                }
+            }
+
+            if (_yukleniyor) return;
+
+            if (index == 1)
+            {
+                ArizaListesiniYenile();
+                TeslimGecmisiniYenile();
+            }
+            else if (index == 2)
+            {
+                BakimVerileriniYenile();
+            }
+            else if (index == 4)
+            {
+                RaporlariYenile();
+            }
         }
 
         // ==================== SEKME 1: CİHAZ YÖNETİMİ ====================
 
-        private void CihazSekmesiniKur(TabPage page)
+        private void CihazSekmesiniKur(Panel page)
         {
-            GroupBox grp = new GroupBox { Text = "Cihaz Kayıt / Güncelleme", Location = new Point(12, 12), Size = new Size(320, 520) };
+            TableLayoutPanel tlpDis = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                Padding = new Padding(12),
+                ColumnCount = 1,
+                RowCount = 2
+            };
+            tlpDis.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            tlpDis.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+            tlpDis.RowStyles.Add(new RowStyle(SizeType.Absolute, 76f));
 
-            grp.Controls.Add(new Label { Text = "Seri Numarası:", Location = new Point(15, 28), AutoSize = true });
-            txtSeriNo = new TextBox { Location = new Point(15, 48), Width = 285, PlaceholderText = "Örn: SN-PC-010" };
+            TableLayoutPanel tlpUst = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 2,
+                RowCount = 1,
+                Margin = new Padding(0)
+            };
+            tlpUst.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 344f));
+            tlpUst.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            tlpUst.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
-            grp.Controls.Add(new Label { Text = "Cihaz Adı:", Location = new Point(15, 80), AutoSize = true });
-            txtAd = new TextBox { Location = new Point(15, 100), Width = 285, PlaceholderText = "Örn: Muhasebe Laptop" };
+            GroupBox grp = new GroupBox
+            {
+                Text = "Cihaz Kayıt / Güncelleme",
+                Dock = DockStyle.Fill,
+                Margin = new Padding(0, 0, 10, 6),
+                BackColor = Color.White
+            };
+            Panel pnlIc = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
 
-            grp.Controls.Add(new Label { Text = "Cihaz Türü:", Location = new Point(15, 132), AutoSize = true });
-            cmbTur = new ComboBox { Location = new Point(15, 152), Width = 285, DropDownStyle = ComboBoxStyle.DropDownList };
+            pnlIc.Controls.Add(new Label { Text = "Seri Numarası:", Location = new Point(12, 10), AutoSize = true });
+            txtSeriNo = new TextBox { Location = new Point(12, 30), Width = 290, PlaceholderText = "Örn: SN-PC-010" };
+
+            pnlIc.Controls.Add(new Label { Text = "Cihaz Adı:", Location = new Point(12, 62), AutoSize = true });
+            txtAd = new TextBox { Location = new Point(12, 82), Width = 290, PlaceholderText = "Örn: Muhasebe Laptop" };
+
+            pnlIc.Controls.Add(new Label { Text = "Cihaz Türü:", Location = new Point(12, 114), AutoSize = true });
+            cmbTur = new ComboBox { Location = new Point(12, 134), Width = 290, DropDownStyle = ComboBoxStyle.DropDownList };
             cmbTur.Items.AddRange(new object[] { "Bilgisayar", "Yazici", "AgCihazi" });
             cmbTur.SelectedIndex = 0;
             cmbTur.SelectedIndexChanged += (s, e) => OzellikEtiketiniGuncelle();
 
-            lblOzellikBaslik = new Label { Text = "RAM / Disk Bilgisi:", Location = new Point(15, 184), AutoSize = true };
-            txtOzellik = new TextBox { Location = new Point(15, 204), Width = 285, Text = "16 GB RAM / 512 GB SSD" };
+            lblOzellikBaslik = new Label { Text = "RAM / Disk Bilgisi:", Location = new Point(12, 166), AutoSize = true };
+            txtOzellik = new TextBox { Location = new Point(12, 186), Width = 290, Text = "16 GB RAM / 512 GB SSD" };
 
-            grp.Controls.Add(new Label { Text = "Bulunduğu Birim:", Location = new Point(15, 236), AutoSize = true });
-            cmbBirim = new ComboBox { Location = new Point(15, 256), Width = 285, DropDownStyle = ComboBoxStyle.DropDownList };
+            pnlIc.Controls.Add(new Label { Text = "Bulunduğu Birim:", Location = new Point(12, 218), AutoSize = true });
+            cmbBirim = new ComboBox { Location = new Point(12, 238), Width = 290, DropDownStyle = ComboBoxStyle.DropDownList };
 
-            grp.Controls.Add(new Label { Text = "Alış Tarihi:", Location = new Point(15, 288), AutoSize = true });
-            dtpAlisTarihi = new DateTimePicker { Location = new Point(15, 308), Width = 285, Format = DateTimePickerFormat.Short };
+            pnlIc.Controls.Add(new Label { Text = "Alış Tarihi:", Location = new Point(12, 270), AutoSize = true });
+            dtpAlisTarihi = new DateTimePicker { Location = new Point(12, 290), Width = 290, Format = DateTimePickerFormat.Short };
 
-            grp.Controls.Add(new Label { Text = "Alış Bedeli (TL):", Location = new Point(15, 340), AutoSize = true });
-            nudAlisBedeli = new NumericUpDown { Location = new Point(15, 360), Width = 285, Maximum = 1000000, DecimalPlaces = 2, Value = 25000, Increment = 500 };
+            pnlIc.Controls.Add(new Label { Text = "Alış Bedeli (TL):", Location = new Point(12, 322), AutoSize = true });
+            nudAlisBedeli = new NumericUpDown { Location = new Point(12, 342), Width = 290, Maximum = 1000000, DecimalPlaces = 2, Value = 25000, Increment = 500 };
 
-            Button btnEkle = new Button { Text = "Yeni Cihaz Ekle", Location = new Point(15, 400), Size = new Size(138, 34), BackColor = Color.FromArgb(30, 115, 190), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+            Button btnEkle = new Button { Text = "Yeni Cihaz Ekle", Location = new Point(12, 382), Size = new Size(141, 34), BackColor = Color.FromArgb(30, 115, 190), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
             btnEkle.Click += BtnCihazEkle_Click;
 
-            Button btnGuncelle = new Button { Text = "Seçiliyi Güncelle", Location = new Point(162, 400), Size = new Size(138, 34), BackColor = Color.FromArgb(40, 145, 90), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+            Button btnGuncelle = new Button { Text = "Seçiliyi Güncelle", Location = new Point(161, 382), Size = new Size(141, 34), BackColor = Color.FromArgb(40, 145, 90), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
             btnGuncelle.Click += BtnCihazGuncelle_Click;
 
-            Button btnTemizle = new Button { Text = "Formu Temizle", Location = new Point(15, 444), Size = new Size(138, 32) };
+            Button btnTemizle = new Button { Text = "Formu Temizle", Location = new Point(12, 426), Size = new Size(141, 32) };
             btnTemizle.Click += (s, e) => CihazFormunuTemizle();
 
-            Button btnHurda = new Button { Text = "Hurdaya Ayır (Log)", Location = new Point(162, 444), Size = new Size(138, 32), BackColor = Color.FromArgb(190, 120, 20), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+            Button btnHurda = new Button { Text = "Hurdaya Ayır (Log)", Location = new Point(161, 426), Size = new Size(141, 32), BackColor = Color.FromArgb(190, 120, 20), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
             btnHurda.Click += BtnHurda_Click;
 
-            Button btnSil = new Button { Text = "Seçili Cihazı Kalıcı Sil", Location = new Point(15, 482), Size = new Size(285, 28), BackColor = Color.FromArgb(195, 55, 55), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+            Button btnSil = new Button { Text = "Seçili Cihazı Kalıcı Sil", Location = new Point(12, 466), Size = new Size(290, 32), BackColor = Color.FromArgb(195, 55, 55), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
             btnSil.Click += BtnCihazSil_Click;
 
-            grp.Controls.AddRange(new Control[]
+            pnlIc.Controls.AddRange(new Control[]
             {
                 txtSeriNo, txtAd, cmbTur, lblOzellikBaslik, txtOzellik, cmbBirim,
                 dtpAlisTarihi, nudAlisBedeli, btnEkle, btnGuncelle, btnTemizle, btnHurda, btnSil
             });
+            grp.Controls.Add(pnlIc);
 
-            // Filtre satırı
-            page.Controls.Add(new Label { Text = "Ara (Seri / Ad):", Location = new Point(348, 16), AutoSize = true });
-            txtArama = new TextBox { Location = new Point(348, 36), Width = 230 };
+            TableLayoutPanel tlpSag = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 2,
+                Margin = new Padding(0, 0, 0, 6)
+            };
+            tlpSag.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            tlpSag.RowStyles.Add(new RowStyle(SizeType.Absolute, 62f));
+            tlpSag.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+
+            Panel pnlFiltre = new Panel { Dock = DockStyle.Fill };
+            pnlFiltre.Controls.Add(new Label { Text = "Ara (Seri / Ad):", Location = new Point(2, 4), AutoSize = true });
+            txtArama = new TextBox { Location = new Point(2, 24), Width = 220 };
             txtArama.TextChanged += (s, e) => CihazListesiniYenile();
 
-            page.Controls.Add(new Label { Text = "Birim Filtresi:", Location = new Point(590, 16), AutoSize = true });
-            cmbFiltreBirim = new ComboBox { Location = new Point(590, 36), Width = 175, DropDownStyle = ComboBoxStyle.DropDownList };
+            pnlFiltre.Controls.Add(new Label { Text = "Birim Filtresi:", Location = new Point(236, 4), AutoSize = true });
+            cmbFiltreBirim = new ComboBox { Location = new Point(236, 24), Width = 175, DropDownStyle = ComboBoxStyle.DropDownList };
             cmbFiltreBirim.SelectedIndexChanged += (s, e) => CihazListesiniYenile();
 
-            page.Controls.Add(new Label { Text = "Tür Filtresi:", Location = new Point(777, 16), AutoSize = true });
-            cmbFiltreTur = new ComboBox { Location = new Point(777, 36), Width = 140, DropDownStyle = ComboBoxStyle.DropDownList };
+            pnlFiltre.Controls.Add(new Label { Text = "Tür Filtresi:", Location = new Point(425, 4), AutoSize = true });
+            cmbFiltreTur = new ComboBox { Location = new Point(425, 24), Width = 140, DropDownStyle = ComboBoxStyle.DropDownList };
             cmbFiltreTur.Items.AddRange(new object[] { "Tümü", "Bilgisayar", "Yazici", "AgCihazi" });
             cmbFiltreTur.SelectedIndex = 0;
             cmbFiltreTur.SelectedIndexChanged += (s, e) => CihazListesiniYenile();
 
-            Button btnYenile = new Button { Text = "Filtreyi Sıfırla", Location = new Point(930, 34), Size = new Size(205, 28) };
+            Button btnYenile = new Button { Text = "Filtreyi Sıfırla", Location = new Point(578, 22), Size = new Size(135, 28) };
             btnYenile.Click += (s, e) =>
             {
                 txtArama.Clear();
@@ -159,113 +316,221 @@ namespace BilgislemEnvanter
                 CihazListesiniYenile();
             };
 
-            dgvCihazlar = StandartTabloOlustur(new Point(348, 74), new Size(787, 458));
+            pnlFiltre.Controls.AddRange(new Control[] { txtArama, cmbFiltreBirim, cmbFiltreTur, btnYenile });
+
+            dgvCihazlar = StandartTabloOlustur();
             dgvCihazlar.SelectionChanged += DgvCihazlar_SelectionChanged;
+
+            tlpSag.Controls.Add(pnlFiltre, 0, 0);
+            tlpSag.Controls.Add(dgvCihazlar, 0, 1);
+
+            tlpUst.Controls.Add(grp, 0, 0);
+            tlpUst.Controls.Add(tlpSag, 1, 0);
 
             lblOzetBilgi = new Label
             {
                 Text = "Detayları, amortismanı ve toplam arıza maliyetini görmek için listeden bir cihaz seçin.",
-                Location = new Point(12, 542),
-                Size = new Size(1123, 70),
+                Dock = DockStyle.Fill,
                 BorderStyle = BorderStyle.FixedSingle,
                 TextAlign = ContentAlignment.MiddleLeft,
-                Padding = new Padding(10, 0, 10, 0),
-                BackColor = Color.FromArgb(245, 247, 250)
+                Padding = new Padding(12, 0, 12, 0),
+                BackColor = Color.FromArgb(236, 243, 252),
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold)
             };
 
-            page.Controls.AddRange(new Control[] { grp, txtArama, cmbFiltreBirim, cmbFiltreTur, btnYenile, dgvCihazlar, lblOzetBilgi });
+            tlpDis.Controls.Add(tlpUst, 0, 0);
+            tlpDis.Controls.Add(lblOzetBilgi, 0, 1);
+            page.Controls.Add(tlpDis);
         }
 
-        // ==================== SEKME 2: ARIZA TAKİP & MALİYET ====================
+        // ==================== SEKME 2: ARIZA TAKİP & TESLİM GEÇMİŞİ ====================
 
-        private void ArizaSekmesiniKur(TabPage page)
+        private void ArizaSekmesiniKur(Panel page)
         {
-            GroupBox grp = new GroupBox { Text = "Arıza Kaydı / Durum Güncelleme", Location = new Point(12, 12), Size = new Size(340, 520) };
+            TableLayoutPanel tlp = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                Padding = new Padding(12),
+                ColumnCount = 2,
+                RowCount = 1
+            };
+            tlp.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 376f));
+            tlp.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            tlp.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
-            grp.Controls.Add(new Label { Text = "Arızalı Cihaz:", Location = new Point(15, 28), AutoSize = true });
-            cmbArizaCihaz = new ComboBox { Location = new Point(15, 48), Width = 305, DropDownStyle = ComboBoxStyle.DropDownList };
+            GroupBox grp = new GroupBox
+            {
+                Text = "Arıza Kaydı / Müdahale / Teslim",
+                Dock = DockStyle.Fill,
+                Margin = new Padding(0, 0, 10, 0),
+                BackColor = Color.White
+            };
+            Panel pnlIc = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+
+            pnlIc.Controls.Add(new Label { Text = "Arızalı Cihaz:", Location = new Point(12, 8), AutoSize = true });
+            cmbArizaCihaz = new ComboBox { Location = new Point(12, 28), Width = 320, DropDownStyle = ComboBoxStyle.DropDownList };
             cmbArizaCihaz.SelectedIndexChanged += (s, e) => ArizaCihazOzetiniGoster();
 
             lblArizaCihazBilgi = new Label
             {
-                Location = new Point(15, 80),
-                Size = new Size(305, 58),
+                Location = new Point(12, 58),
+                Size = new Size(320, 74),
                 BorderStyle = BorderStyle.FixedSingle,
-                BackColor = Color.FromArgb(245, 248, 252),
+                BackColor = Color.FromArgb(240, 246, 255),
                 Padding = new Padding(6),
                 Font = new Font("Segoe UI", 8.5f)
             };
 
-            grp.Controls.Add(new Label { Text = "Atanan Teknisyen:", Location = new Point(15, 148), AutoSize = true });
-            cmbArizaTeknisyen = new ComboBox { Location = new Point(15, 168), Width = 305, DropDownStyle = ComboBoxStyle.DropDownList };
+            pnlIc.Controls.Add(new Label { Text = "Atanan Teknisyen:", Location = new Point(12, 138), AutoSize = true });
+            cmbArizaTeknisyen = new ComboBox { Location = new Point(12, 158), Width = 320, DropDownStyle = ComboBoxStyle.DropDownList };
 
-            grp.Controls.Add(new Label { Text = "Arıza Açıklaması:", Location = new Point(15, 202), AutoSize = true });
-            txtArizaAciklama = new TextBox { Location = new Point(15, 222), Size = new Size(305, 72), Multiline = true, PlaceholderText = "Arıza detayını yazın..." };
+            pnlIc.Controls.Add(new Label { Text = "Arıza Açıklaması (Kullanıcı Bildirimi):", Location = new Point(12, 190), AutoSize = true });
+            txtArizaAciklama = new TextBox { Location = new Point(12, 210), Size = new Size(320, 52), Multiline = true, PlaceholderText = "Örn: Muhasebe uygulaması açılmıyor..." };
 
-            grp.Controls.Add(new Label { Text = "Arıza Durumu:", Location = new Point(15, 304), AutoSize = true });
-            cmbArizaDurum = new ComboBox { Location = new Point(15, 324), Width = 145, DropDownStyle = ComboBoxStyle.DropDownList };
+            pnlIc.Controls.Add(new Label { Text = "Arıza Durumu:", Location = new Point(12, 270), AutoSize = true });
+            cmbArizaDurum = new ComboBox { Location = new Point(12, 290), Width = 154, DropDownStyle = ComboBoxStyle.DropDownList };
             cmbArizaDurum.Items.AddRange(new object[] { "Acik", "Islemde", "Cozuldu", "Kapali" });
             cmbArizaDurum.SelectedIndex = 0;
 
-            grp.Controls.Add(new Label { Text = "Maliyet (TL):", Location = new Point(175, 304), AutoSize = true });
-            nudArizaMaliyet = new NumericUpDown { Location = new Point(175, 324), Width = 145, Maximum = 500000, DecimalPlaces = 2, Increment = 100 };
+            pnlIc.Controls.Add(new Label { Text = "Maliyet (TL):", Location = new Point(178, 270), AutoSize = true });
+            nudArizaMaliyet = new NumericUpDown { Location = new Point(178, 290), Width = 154, Maximum = 500000, DecimalPlaces = 2, Increment = 100 };
 
-            Button btnArizaEkle = new Button { Text = "Yeni Arıza Aç", Location = new Point(15, 370), Size = new Size(148, 36), BackColor = Color.FromArgb(30, 115, 190), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+            pnlIc.Controls.Add(new Label { Text = "Teslim Alan Kişi (Geri Teslim İçin):", Location = new Point(12, 324), AutoSize = true });
+            txtTeslimAlan = new TextBox { Location = new Point(12, 344), Width = 320, PlaceholderText = "Örn: Mehmet Yılmaz (Muhasebe)" };
+
+            pnlIc.Controls.Add(new Label { Text = "Çözüm / Yapılan İşlem Notu:", Location = new Point(12, 376), AutoSize = true });
+            txtCozumNotu = new TextBox { Location = new Point(12, 396), Size = new Size(320, 50), Multiline = true, PlaceholderText = "Örn: Uygulama yeniden kuruldu, test edilip teslim edildi." };
+
+            Button btnArizaEkle = new Button { Text = "Yeni Arıza Aç", Location = new Point(12, 456), Size = new Size(156, 34), BackColor = Color.FromArgb(30, 115, 190), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
             btnArizaEkle.Click += BtnArizaEkle_Click;
 
-            Button btnArizaGuncelle = new Button { Text = "Durum/Maliyet Güncelle", Location = new Point(172, 370), Size = new Size(148, 36), BackColor = Color.FromArgb(40, 145, 90), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+            Button btnArizaGuncelle = new Button { Text = "Durumu Güncelle", Location = new Point(176, 456), Size = new Size(156, 34), BackColor = Color.FromArgb(200, 130, 20), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
             btnArizaGuncelle.Click += BtnArizaGuncelle_Click;
 
-            Button btnArizaSil = new Button { Text = "Seçili Arızayı Sil", Location = new Point(15, 416), Size = new Size(305, 32), BackColor = Color.FromArgb(195, 55, 55), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+            Button btnTeslimEt = new Button { Text = "✔ Çözüldü && Cihazı Teslim Et", Location = new Point(12, 498), Size = new Size(320, 38), BackColor = Color.FromArgb(30, 145, 80), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) };
+            btnTeslimEt.Click += BtnArizaTeslimEt_Click;
+
+            Button btnArizaSil = new Button { Text = "Seçili Arızayı Sil", Location = new Point(12, 544), Size = new Size(320, 28), BackColor = Color.FromArgb(195, 55, 55), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
             btnArizaSil.Click += BtnArizaSil_Click;
 
             lblArizaMaliyetOzet = new Label
             {
-                Location = new Point(15, 458),
-                Size = new Size(305, 50),
+                Location = new Point(12, 580),
+                Size = new Size(320, 62),
                 BorderStyle = BorderStyle.FixedSingle,
-                BackColor = Color.FromArgb(255, 250, 235),
+                BackColor = Color.FromArgb(255, 250, 232),
                 Padding = new Padding(6),
                 Font = new Font("Segoe UI", 8.5f, FontStyle.Bold)
             };
 
-            grp.Controls.AddRange(new Control[]
+            pnlIc.Controls.AddRange(new Control[]
             {
                 cmbArizaCihaz, lblArizaCihazBilgi, cmbArizaTeknisyen, txtArizaAciklama,
-                cmbArizaDurum, nudArizaMaliyet, btnArizaEkle, btnArizaGuncelle, btnArizaSil, lblArizaMaliyetOzet
+                cmbArizaDurum, nudArizaMaliyet, txtTeslimAlan, txtCozumNotu,
+                btnArizaEkle, btnArizaGuncelle, btnTeslimEt, btnArizaSil, lblArizaMaliyetOzet
             });
+            grp.Controls.Add(pnlIc);
 
-            page.Controls.Add(new Label { Text = "Durum Filtresi:", Location = new Point(368, 22), AutoSize = true });
-            cmbArizaFiltre = new ComboBox { Location = new Point(468, 18), Width = 170, DropDownStyle = ComboBoxStyle.DropDownList };
-            cmbArizaFiltre.Items.AddRange(new object[] { "Tümü", "Acik", "Islemde", "Cozuldu", "Kapali" });
+            TableLayoutPanel tlpSag = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 4,
+                Margin = new Padding(0)
+            };
+            tlpSag.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            tlpSag.RowStyles.Add(new RowStyle(SizeType.Absolute, 38f));
+            tlpSag.RowStyles.Add(new RowStyle(SizeType.Percent, 50f));
+            tlpSag.RowStyles.Add(new RowStyle(SizeType.Absolute, 42f));
+            tlpSag.RowStyles.Add(new RowStyle(SizeType.Percent, 50f));
+
+            Panel pnlFiltre = new Panel { Dock = DockStyle.Fill };
+            pnlFiltre.Controls.Add(new Label { Text = "Arıza Listesi:", Location = new Point(2, 9), AutoSize = true, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) });
+            cmbArizaFiltre = new ComboBox { Location = new Point(108, 6), Width = 190, DropDownStyle = ComboBoxStyle.DropDownList };
+            cmbArizaFiltre.Items.AddRange(new object[] { "Aktif (Açık / İşlemde)", "Tümü", "Acik", "Islemde", "Cozuldu", "Kapali" });
             cmbArizaFiltre.SelectedIndex = 0;
             cmbArizaFiltre.SelectedIndexChanged += (s, e) => ArizaListesiniYenile();
 
-            dgvArizalar = StandartTabloOlustur(new Point(368, 55), new Size(767, 555));
-            dgvArizalar.SelectionChanged += DgvArizalar_SelectionChanged;
+            Label lblRenk = new Label
+            {
+                Text = "Kırmızı: Açık  |  Sarı: İşlemde  |  Yeşil: Teslim Edildi",
+                Location = new Point(312, 9),
+                AutoSize = true,
+                ForeColor = Color.DimGray
+            };
+            pnlFiltre.Controls.AddRange(new Control[] { cmbArizaFiltre, lblRenk });
 
-            page.Controls.AddRange(new Control[] { grp, cmbArizaFiltre, dgvArizalar });
+            dgvArizalar = StandartTabloOlustur();
+            dgvArizalar.SelectionChanged += DgvArizalar_SelectionChanged;
+            dgvArizalar.DataBindingComplete += DgvArizalar_DataBindingComplete;
+
+            Panel pnlGecmisBaslik = new Panel { Dock = DockStyle.Fill };
+            pnlGecmisBaslik.Controls.Add(new Label
+            {
+                Text = "Teslim Geçmişi (Geri Verilen Cihazlar Arşivi):",
+                Location = new Point(2, 13),
+                AutoSize = true,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                ForeColor = Color.DarkGreen
+            });
+            txtTeslimArama = new TextBox
+            {
+                Location = new Point(345, 9),
+                Width = 260,
+                PlaceholderText = "Seri No, cihaz veya teslim alan ara..."
+            };
+            txtTeslimArama.TextChanged += (s, e) => TeslimGecmisiniYenile();
+            pnlGecmisBaslik.Controls.Add(txtTeslimArama);
+
+            dgvTeslimGecmisi = StandartTabloOlustur();
+            dgvTeslimGecmisi.DataBindingComplete += (s, e) =>
+            {
+                foreach (DataGridViewRow row in dgvTeslimGecmisi.Rows)
+                    row.DefaultCellStyle.BackColor = Color.Honeydew;
+            };
+
+            tlpSag.Controls.Add(pnlFiltre, 0, 0);
+            tlpSag.Controls.Add(dgvArizalar, 0, 1);
+            tlpSag.Controls.Add(pnlGecmisBaslik, 0, 2);
+            tlpSag.Controls.Add(dgvTeslimGecmisi, 0, 3);
+
+            tlp.Controls.Add(grp, 0, 0);
+            tlp.Controls.Add(tlpSag, 1, 0);
+            page.Controls.Add(tlp);
         }
 
         // ==================== SEKME 3: BAKIM & GECİKENLER ====================
 
-        private void BakimSekmesiniKur(TabPage page)
+        private void BakimSekmesiniKur(Panel page)
         {
-            GroupBox grp = new GroupBox { Text = "Yeni Bakım Kaydı Ekle", Location = new Point(12, 12), Size = new Size(320, 320) };
+            TableLayoutPanel tlp = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                Padding = new Padding(12),
+                ColumnCount = 2,
+                RowCount = 1
+            };
+            tlp.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 344f));
+            tlp.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            tlp.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
-            grp.Controls.Add(new Label { Text = "Cihaz:", Location = new Point(15, 28), AutoSize = true });
-            cmbBakimCihaz = new ComboBox { Location = new Point(15, 48), Width = 285, DropDownStyle = ComboBoxStyle.DropDownList };
+            Panel pnlSol = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Margin = new Padding(0, 0, 10, 0) };
 
-            grp.Controls.Add(new Label { Text = "Bakımı Yapan Teknisyen:", Location = new Point(15, 84), AutoSize = true });
-            cmbBakimTeknisyen = new ComboBox { Location = new Point(15, 104), Width = 285, DropDownStyle = ComboBoxStyle.DropDownList };
+            GroupBox grp = new GroupBox { Text = "Yeni Bakım Kaydı Ekle", Location = new Point(0, 0), Size = new Size(326, 325), BackColor = Color.White };
 
-            grp.Controls.Add(new Label { Text = "Bakım Tarihi:", Location = new Point(15, 140), AutoSize = true });
-            dtpBakimTarihi = new DateTimePicker { Location = new Point(15, 160), Width = 285, Format = DateTimePickerFormat.Short };
+            grp.Controls.Add(new Label { Text = "Cihaz:", Location = new Point(14, 28), AutoSize = true });
+            cmbBakimCihaz = new ComboBox { Location = new Point(14, 48), Width = 294, DropDownStyle = ComboBoxStyle.DropDownList };
 
-            grp.Controls.Add(new Label { Text = "Yapılan İşlem / Notlar:", Location = new Point(15, 196), AutoSize = true });
-            txtBakimNot = new TextBox { Location = new Point(15, 216), Size = new Size(285, 50), Multiline = true, PlaceholderText = "Örn: Fan temizlendi, termal macun yenilendi." };
+            grp.Controls.Add(new Label { Text = "Bakımı Yapan Teknisyen:", Location = new Point(14, 84), AutoSize = true });
+            cmbBakimTeknisyen = new ComboBox { Location = new Point(14, 104), Width = 294, DropDownStyle = ComboBoxStyle.DropDownList };
 
-            Button btnBakimEkle = new Button { Text = "Bakım Kaydını Kaydet", Location = new Point(15, 274), Size = new Size(285, 34), BackColor = Color.FromArgb(30, 115, 190), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+            grp.Controls.Add(new Label { Text = "Bakım Tarihi:", Location = new Point(14, 140), AutoSize = true });
+            dtpBakimTarihi = new DateTimePicker { Location = new Point(14, 160), Width = 294, Format = DateTimePickerFormat.Short };
+
+            grp.Controls.Add(new Label { Text = "Yapılan İşlem / Notlar:", Location = new Point(14, 196), AutoSize = true });
+            txtBakimNot = new TextBox { Location = new Point(14, 216), Size = new Size(294, 52), Multiline = true, PlaceholderText = "Örn: Fan temizlendi, termal macun yenilendi." };
+
+            Button btnBakimEkle = new Button { Text = "Bakım Kaydını Kaydet", Location = new Point(14, 276), Size = new Size(294, 34), BackColor = Color.FromArgb(30, 115, 190), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
             btnBakimEkle.Click += BtnBakimEkle_Click;
 
             grp.Controls.AddRange(new Control[] { cmbBakimCihaz, cmbBakimTeknisyen, dtpBakimTarihi, txtBakimNot, btnBakimEkle });
@@ -273,107 +538,201 @@ namespace BilgislemEnvanter
             Label lblBilgiRenk = new Label
             {
                 Text = "Renk Göstergesi:\n• Kırmızı satır: Bakım tarihi geçmiş (GECİKMİŞ)\n• Sarı satır: 30 gün içinde bakımı yaklaşıyor\n• Beyaz satır: Bakım takvimi güncel",
-                Location = new Point(12, 345),
-                Size = new Size(320, 95),
+                Location = new Point(0, 338),
+                Size = new Size(326, 100),
                 BorderStyle = BorderStyle.FixedSingle,
                 Padding = new Padding(8),
-                BackColor = Color.FromArgb(248, 249, 250)
+                BackColor = Color.White
             };
 
-            page.Controls.Add(new Label { Text = "Bakım Zamanı Gelen ve Geciken Cihazlar:", Location = new Point(348, 12), AutoSize = true, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) });
-            dgvGecikenBakimlar = StandartTabloOlustur(new Point(348, 36), new Size(787, 275));
+            pnlSol.Controls.AddRange(new Control[] { grp, lblBilgiRenk });
+
+            TableLayoutPanel tlpSag = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 4,
+                Margin = new Padding(0)
+            };
+            tlpSag.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            tlpSag.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            tlpSag.RowStyles.Add(new RowStyle(SizeType.Percent, 50f));
+            tlpSag.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            tlpSag.RowStyles.Add(new RowStyle(SizeType.Percent, 50f));
+
+            Label lblGecikenBaslik = new Label { Text = "Bakım Zamanı Gelen ve Geciken Cihazlar:", AutoSize = true, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), Margin = new Padding(0, 0, 0, 4) };
+            dgvGecikenBakimlar = StandartTabloOlustur();
             dgvGecikenBakimlar.DataBindingComplete += DgvGecikenBakimlar_DataBindingComplete;
 
-            page.Controls.Add(new Label { Text = "Tamamlanan Bakım Geçmişi:", Location = new Point(348, 322), AutoSize = true, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) });
-            dgvBakimlar = StandartTabloOlustur(new Point(348, 346), new Size(787, 265));
+            Label lblGecmisBaslik = new Label { Text = "Tamamlanan Bakım Geçmişi:", AutoSize = true, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), Margin = new Padding(0, 10, 0, 4) };
+            dgvBakimlar = StandartTabloOlustur();
 
-            page.Controls.AddRange(new Control[] { grp, lblBilgiRenk, dgvGecikenBakimlar, dgvBakimlar });
+            tlpSag.Controls.Add(lblGecikenBaslik, 0, 0);
+            tlpSag.Controls.Add(dgvGecikenBakimlar, 0, 1);
+            tlpSag.Controls.Add(lblGecmisBaslik, 0, 2);
+            tlpSag.Controls.Add(dgvBakimlar, 0, 3);
+
+            tlp.Controls.Add(pnlSol, 0, 0);
+            tlp.Controls.Add(tlpSag, 1, 0);
+            page.Controls.Add(tlp);
         }
 
         // ==================== SEKME 4: BİRİM & TEKNİSYEN ====================
 
-        private void TanimSekmesiniKur(TabPage page)
+        private void TanimSekmesiniKur(Panel page)
         {
-            // Sol: Birimler
-            GroupBox grpBirim = new GroupBox { Text = "Birim Yönetimi", Location = new Point(12, 12), Size = new Size(550, 600) };
-            grpBirim.Controls.Add(new Label { Text = "Birim Adı:", Location = new Point(15, 30), AutoSize = true });
-            txtBirimAdi = new TextBox { Location = new Point(15, 50), Width = 240 };
+            TableLayoutPanel tlp = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                Padding = new Padding(12),
+                ColumnCount = 2,
+                RowCount = 1
+            };
+            tlp.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+            tlp.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+            tlp.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
-            grpBirim.Controls.Add(new Label { Text = "Kat Bilgisi:", Location = new Point(270, 30), AutoSize = true });
-            txtKatBilgisi = new TextBox { Location = new Point(270, 50), Width = 140, PlaceholderText = "Örn: 3. Kat" };
+            GroupBox grpBirim = new GroupBox { Text = "Birim Yönetimi", Dock = DockStyle.Fill, Padding = new Padding(8), Margin = new Padding(0, 0, 8, 0), BackColor = Color.White };
+            TableLayoutPanel tlpBirim = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+            tlpBirim.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            tlpBirim.RowStyles.Add(new RowStyle(SizeType.Absolute, 104f));
+            tlpBirim.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
-            Button btnBirimEkle = new Button { Text = "Ekle", Location = new Point(425, 48), Size = new Size(105, 28), BackColor = Color.FromArgb(30, 115, 190), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+            Panel pnlBirimUst = new Panel { Dock = DockStyle.Fill };
+            pnlBirimUst.Controls.Add(new Label { Text = "Birim Adı:", Location = new Point(4, 6), AutoSize = true });
+            txtBirimAdi = new TextBox { Location = new Point(4, 26), Width = 220 };
+            pnlBirimUst.Controls.Add(new Label { Text = "Kat Bilgisi:", Location = new Point(236, 6), AutoSize = true });
+            txtKatBilgisi = new TextBox { Location = new Point(236, 26), Width = 140, PlaceholderText = "Örn: 3. Kat" };
+            Button btnBirimEkle = new Button { Text = "Ekle", Location = new Point(388, 24), Size = new Size(105, 28), BackColor = Color.FromArgb(30, 115, 190), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
             btnBirimEkle.Click += BtnBirimEkle_Click;
-
-            Button btnBirimSil = new Button { Text = "Seçili Birimi Sil", Location = new Point(15, 88), Size = new Size(150, 28), BackColor = Color.FromArgb(195, 55, 55), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+            Button btnBirimSil = new Button { Text = "Seçili Birimi Sil", Location = new Point(4, 64), Size = new Size(150, 28), BackColor = Color.FromArgb(195, 55, 55), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
             btnBirimSil.Click += BtnBirimSil_Click;
+            pnlBirimUst.Controls.AddRange(new Control[] { txtBirimAdi, txtKatBilgisi, btnBirimEkle, btnBirimSil });
 
-            dgvBirimler = StandartTabloOlustur(new Point(15, 126), new Size(518, 458));
-            grpBirim.Controls.AddRange(new Control[] { txtBirimAdi, txtKatBilgisi, btnBirimEkle, btnBirimSil, dgvBirimler });
+            dgvBirimler = StandartTabloOlustur();
+            tlpBirim.Controls.Add(pnlBirimUst, 0, 0);
+            tlpBirim.Controls.Add(dgvBirimler, 0, 1);
+            grpBirim.Controls.Add(tlpBirim);
 
-            // Sağ: Teknisyenler
-            GroupBox grpTek = new GroupBox { Text = "Teknisyen Yönetimi", Location = new Point(580, 12), Size = new Size(555, 600) };
-            grpTek.Controls.Add(new Label { Text = "Ad Soyad:", Location = new Point(15, 30), AutoSize = true });
-            txtTeknisyenAd = new TextBox { Location = new Point(15, 50), Width = 210 };
+            GroupBox grpTek = new GroupBox { Text = "Teknisyen Yönetimi", Dock = DockStyle.Fill, Padding = new Padding(8), Margin = new Padding(8, 0, 0, 0), BackColor = Color.White };
+            TableLayoutPanel tlpTek = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+            tlpTek.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            tlpTek.RowStyles.Add(new RowStyle(SizeType.Absolute, 104f));
+            tlpTek.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
-            grpTek.Controls.Add(new Label { Text = "Uzmanlık:", Location = new Point(240, 30), AutoSize = true });
-            txtTeknisyenUzmanlik = new TextBox { Location = new Point(240, 50), Width = 180, PlaceholderText = "Örn: Sistem / Ağ" };
-
-            Button btnTekEkle = new Button { Text = "Ekle", Location = new Point(432, 48), Size = new Size(105, 28), BackColor = Color.FromArgb(30, 115, 190), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+            Panel pnlTekUst = new Panel { Dock = DockStyle.Fill };
+            pnlTekUst.Controls.Add(new Label { Text = "Ad Soyad:", Location = new Point(4, 6), AutoSize = true });
+            txtTeknisyenAd = new TextBox { Location = new Point(4, 26), Width = 200 };
+            pnlTekUst.Controls.Add(new Label { Text = "Uzmanlık:", Location = new Point(216, 6), AutoSize = true });
+            txtTeknisyenUzmanlik = new TextBox { Location = new Point(216, 26), Width = 175, PlaceholderText = "Örn: Sistem / Ağ" };
+            Button btnTekEkle = new Button { Text = "Ekle", Location = new Point(402, 24), Size = new Size(105, 28), BackColor = Color.FromArgb(30, 115, 190), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
             btnTekEkle.Click += BtnTeknisyenEkle_Click;
-
-            Button btnTekSil = new Button { Text = "Seçili Teknisyeni Sil", Location = new Point(15, 88), Size = new Size(160, 28), BackColor = Color.FromArgb(195, 55, 55), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
+            Button btnTekSil = new Button { Text = "Seçili Teknisyeni Sil", Location = new Point(4, 64), Size = new Size(165, 28), BackColor = Color.FromArgb(195, 55, 55), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
             btnTekSil.Click += BtnTeknisyenSil_Click;
+            pnlTekUst.Controls.AddRange(new Control[] { txtTeknisyenAd, txtTeknisyenUzmanlik, btnTekEkle, btnTekSil });
 
-            dgvTeknisyenler = StandartTabloOlustur(new Point(15, 126), new Size(523, 458));
-            grpTek.Controls.AddRange(new Control[] { txtTeknisyenAd, txtTeknisyenUzmanlik, btnTekEkle, btnTekSil, dgvTeknisyenler });
+            dgvTeknisyenler = StandartTabloOlustur();
+            tlpTek.Controls.Add(pnlTekUst, 0, 0);
+            tlpTek.Controls.Add(dgvTeknisyenler, 0, 1);
+            grpTek.Controls.Add(tlpTek);
 
-            page.Controls.AddRange(new Control[] { grpBirim, grpTek });
+            tlp.Controls.Add(grpBirim, 0, 0);
+            tlp.Controls.Add(grpTek, 1, 0);
+            page.Controls.Add(tlp);
         }
 
         // ==================== SEKME 5: ÖZET & RAPORLAR ====================
 
-        private void RaporSekmesiniKur(TabPage page)
+        private void RaporSekmesiniKur(Panel page)
         {
+            TableLayoutPanel tlpAna = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                Padding = new Padding(12),
+                ColumnCount = 1,
+                RowCount = 3
+            };
+            tlpAna.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            tlpAna.RowStyles.Add(new RowStyle(SizeType.Absolute, 68f));
+            tlpAna.RowStyles.Add(new RowStyle(SizeType.Percent, 50f));
+            tlpAna.RowStyles.Add(new RowStyle(SizeType.Percent, 50f));
+
+            TableLayoutPanel tlpUst = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = new Padding(0, 0, 0, 8) };
+            tlpUst.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            tlpUst.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 145f));
+            tlpUst.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+
             lblRaporOzet = new Label
             {
-                Location = new Point(12, 12),
-                Size = new Size(990, 58),
+                Dock = DockStyle.Fill,
                 BorderStyle = BorderStyle.FixedSingle,
                 TextAlign = ContentAlignment.MiddleLeft,
                 Padding = new Padding(12, 0, 12, 0),
-                BackColor = Color.FromArgb(238, 245, 255),
-                Font = new Font("Segoe UI", 10f, FontStyle.Bold)
+                BackColor = Color.FromArgb(236, 243, 252),
+                Font = new Font("Segoe UI", 10f, FontStyle.Bold),
+                Margin = new Padding(0, 0, 10, 0)
             };
 
-            Button btnRaporYenile = new Button { Text = "Raporları Yenile", Location = new Point(1015, 18), Size = new Size(120, 46) };
+            Button btnRaporYenile = new Button { Text = "Raporları Yenile", Dock = DockStyle.Fill, Margin = new Padding(0), BackColor = Color.FromArgb(30, 115, 190), ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
             btnRaporYenile.Click += (s, e) => RaporlariYenile();
 
-            page.Controls.Add(new Label { Text = "Birim Bazlı Envanter Dağılımı:", Location = new Point(12, 82), AutoSize = true, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) });
-            dgvRaporBirim = StandartTabloOlustur(new Point(12, 106), new Size(550, 230));
+            tlpUst.Controls.Add(lblRaporOzet, 0, 0);
+            tlpUst.Controls.Add(btnRaporYenile, 1, 0);
 
-            page.Controls.Add(new Label { Text = "Tür Bazlı Envanter Dağılımı:", Location = new Point(580, 82), AutoSize = true, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) });
-            dgvRaporTur = StandartTabloOlustur(new Point(580, 106), new Size(555, 230));
+            TableLayoutPanel tlpOrta = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = new Padding(0, 0, 0, 8) };
+            tlpOrta.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+            tlpOrta.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+            tlpOrta.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
-            page.Controls.Add(new Label { Text = "En Çok Arıza Yapan Cihazlar ve Toplam Maliyetleri:", Location = new Point(12, 348), AutoSize = true, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) });
-            dgvRaporEnCokAriza = StandartTabloOlustur(new Point(12, 372), new Size(1123, 240));
+            dgvRaporBirim = StandartTabloOlustur();
+            dgvRaporTur = StandartTabloOlustur();
+            dgvRaporEnCokAriza = StandartTabloOlustur();
 
-            page.Controls.AddRange(new Control[] { lblRaporOzet, btnRaporYenile, dgvRaporBirim, dgvRaporTur, dgvRaporEnCokAriza });
+            tlpOrta.Controls.Add(BaslikliTabloOlustur("Birim Bazlı Envanter Dağılımı:", dgvRaporBirim, new Padding(0, 0, 8, 0)), 0, 0);
+            tlpOrta.Controls.Add(BaslikliTabloOlustur("Tür Bazlı Envanter Dağılımı:", dgvRaporTur, new Padding(8, 0, 0, 0)), 1, 0);
+
+            tlpAna.Controls.Add(tlpUst, 0, 0);
+            tlpAna.Controls.Add(tlpOrta, 0, 1);
+            tlpAna.Controls.Add(BaslikliTabloOlustur("En Çok Arıza Yapan Cihazlar ve Toplam Maliyetleri:", dgvRaporEnCokAriza, new Padding(0)), 0, 2);
+
+            page.Controls.Add(tlpAna);
         }
 
-        private DataGridView StandartTabloOlustur(Point konum, Size boyut)
+        private TableLayoutPanel BaslikliTabloOlustur(string baslik, DataGridView dgv, Padding margin)
         {
-            return new DataGridView
+            TableLayoutPanel tlp = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = margin };
+            tlp.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            tlp.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            tlp.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+
+            Label lbl = new Label { Text = baslik, AutoSize = true, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), Margin = new Padding(0, 0, 0, 4) };
+            tlp.Controls.Add(lbl, 0, 0);
+            tlp.Controls.Add(dgv, 0, 1);
+            return tlp;
+        }
+
+        private DataGridView StandartTabloOlustur()
+        {
+            var dgv = new DataGridView
             {
-                Location = konum,
-                Size = boyut,
+                Dock = DockStyle.Fill,
                 ReadOnly = true,
                 AllowUserToAddRows = false,
                 SelectionMode = DataGridViewSelectionMode.FullRowSelect,
                 MultiSelect = false,
                 AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
-                BackgroundColor = Color.White
+                BackgroundColor = Color.White,
+                BorderStyle = BorderStyle.FixedSingle,
+                GridColor = Color.FromArgb(220, 226, 234),
+                EnableHeadersVisualStyles = false,
+                ColumnHeadersHeight = 32,
+                Margin = new Padding(0)
             };
+            dgv.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(232, 239, 248);
+            dgv.ColumnHeadersDefaultCellStyle.ForeColor = Color.FromArgb(24, 40, 64);
+            dgv.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+            dgv.RowTemplate.Height = 27;
+            return dgv;
         }
 
         // ==================== VERİ YÜKLEME ====================
@@ -387,6 +746,7 @@ namespace BilgislemEnvanter
                 _yukleniyor = false;
                 CihazListesiniYenile();
                 ArizaListesiniYenile();
+                TeslimGecmisiniYenile();
                 BakimVerileriniYenile();
                 RaporlariYenile();
             }
@@ -553,7 +913,6 @@ namespace BilgislemEnvanter
             if (MessageBox.Show($"'{ad}' cihazını hurdaya ayırıp log kaydı oluşturmak istiyor musunuz?",
                 "Hurdaya Ayırma", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
 
-            // IDisposable + Dispose ile kaynak kapatma ve sistem_log.txt kaydı
             using (Cihaz hurdaCihaz = new Cihaz(seriNo, ad))
             {
                 hurdaCihaz.HurdayaAyir("Kullanıcı tarafından hurdaya ayrıldı");
@@ -630,7 +989,6 @@ namespace BilgislemEnvanter
             return cihaz;
         }
 
-        // Maliyet sınıfındaki + ve > operatörlerini kullanarak hesaplama
         private Maliyet CihazToplamMaliyetHesapla(int cihazId)
         {
             List<Maliyet> maliyetler = _db.CihazArizaMaliyetleriniGetir(cihazId);
@@ -640,15 +998,38 @@ namespace BilgislemEnvanter
             return toplam;
         }
 
-        // ==================== ARIZA OLAYLARI ====================
+        // ==================== ARIZA & TESLİM GEÇMİŞİ OLAYLARI ====================
 
         private void ArizaListesiniYenile()
         {
             if (_yukleniyor) return;
-            string filtre = cmbArizaFiltre.SelectedItem?.ToString() ?? "Tümü";
+            string secim = cmbArizaFiltre.SelectedItem?.ToString() ?? "Aktif (Açık / İşlemde)";
+            string filtre = secim.StartsWith("Aktif") ? "Aktif" : secim;
+
+            _seciliArizaId = null;
             dgvArizalar.DataSource = _db.ArizalariGetir(filtre);
             if (dgvArizalar.Columns["CihazId"] != null) dgvArizalar.Columns["CihazId"]!.Visible = false;
             if (dgvArizalar.Columns["TeknisyenId"] != null) dgvArizalar.Columns["TeknisyenId"]!.Visible = false;
+        }
+
+        private void TeslimGecmisiniYenile()
+        {
+            if (_yukleniyor) return;
+            dgvTeslimGecmisi.DataSource = _db.TeslimGecmisiniGetir(txtTeslimArama.Text);
+        }
+
+        private void DgvArizalar_DataBindingComplete(object? sender, DataGridViewBindingCompleteEventArgs e)
+        {
+            foreach (DataGridViewRow row in dgvArizalar.Rows)
+            {
+                string durum = row.Cells["Durum"].Value?.ToString() ?? "";
+                if (durum == "Acik")
+                    row.DefaultCellStyle.BackColor = Color.MistyRose;
+                else if (durum == "Islemde")
+                    row.DefaultCellStyle.BackColor = Color.LemonChiffon;
+                else if (durum == "Cozuldu" || durum == "Kapali")
+                    row.DefaultCellStyle.BackColor = Color.Honeydew;
+            }
         }
 
         private void ArizaCihazOzetiniGoster()
@@ -664,7 +1045,7 @@ namespace BilgislemEnvanter
                 Convert.ToDecimal(drv["AlisBedeli"]),
                 drv["OzellikBilgisi"]?.ToString());
 
-            lblArizaCihazBilgi.Text = $"Çok Şekilli Bilgi:\n{c.OzetBilgiGetir()}";
+            lblArizaCihazBilgi.Text = $"{c.OzetBilgiGetir()}\nSonraki Bakım: {c.SonrakiBakimTarihiHesapla():dd.MM.yyyy}";
 
             Maliyet toplam = CihazToplamMaliyetHesapla(cihazId);
             Maliyet uyariEsigi = new Maliyet(2000);
@@ -685,8 +1066,12 @@ namespace BilgislemEnvanter
                 _db.ArizaEkle(yeniAriza);
 
                 txtArizaAciklama.Clear();
+                txtTeslimAlan.Clear();
+                txtCozumNotu.Clear();
                 nudArizaMaliyet.Value = 0;
+
                 ArizaListesiniYenile();
+                TeslimGecmisiniYenile();
                 ArizaCihazOzetiniGoster();
                 MessageBox.Show("Arıza kaydı oluşturuldu.", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
@@ -700,7 +1085,7 @@ namespace BilgislemEnvanter
         {
             if (!_seciliArizaId.HasValue)
             {
-                MessageBox.Show("Güncellemek için listeden bir arıza seçin.", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show("Güncellemek için üstteki tablodan bir arıza seçin.", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
@@ -708,15 +1093,49 @@ namespace BilgislemEnvanter
             {
                 int? tekId = cmbArizaTeknisyen.SelectedValue != null ? Convert.ToInt32(cmbArizaTeknisyen.SelectedValue) : null;
                 string durum = cmbArizaDurum.SelectedItem?.ToString() ?? "Acik";
-                _db.ArizaGuncelle(_seciliArizaId.Value, durum, tekId, nudArizaMaliyet.Value);
+                _db.ArizaGuncelle(_seciliArizaId.Value, durum, tekId, nudArizaMaliyet.Value, txtCozumNotu.Text, txtTeslimAlan.Text);
 
                 ArizaListesiniYenile();
+                TeslimGecmisiniYenile();
                 ArizaCihazOzetiniGoster();
-                MessageBox.Show("Arıza durumu ve maliyeti güncellendi.", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show("Arıza durumu güncellendi.", "Bilgi", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             catch (Exception ex)
             {
                 MessageBox.Show("Hata:\n" + ex.Message, "Güncelleme Hatası", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        private void BtnArizaTeslimEt_Click(object? sender, EventArgs e)
+        {
+            if (!_seciliArizaId.HasValue)
+            {
+                MessageBox.Show("Teslim edilecek arıza kaydını üstteki listeden seçin.", "Uyarı", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            try
+            {
+                int? tekId = cmbArizaTeknisyen.SelectedValue != null ? Convert.ToInt32(cmbArizaTeknisyen.SelectedValue) : null;
+                string cihazEtiket = cmbArizaCihaz.Text;
+
+                _db.ArizaTeslimEt(_seciliArizaId.Value, cihazEtiket, tekId, nudArizaMaliyet.Value, txtCozumNotu.Text, txtTeslimAlan.Text);
+
+                txtTeslimAlan.Clear();
+                txtCozumNotu.Clear();
+                txtArizaAciklama.Clear();
+                nudArizaMaliyet.Value = 0;
+
+                ArizaListesiniYenile();
+                TeslimGecmisiniYenile();
+                ArizaCihazOzetiniGoster();
+
+                MessageBox.Show("Cihaz kullanıcıya geri teslim edildi!\nKayıt alttaki 'Teslim Geçmişi' arşivine ve 'sistem_log.txt' dosyasına işlendi.",
+                    "Teslim Tamamlandı", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(ex.Message, "Teslim İşlemi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
 
@@ -726,8 +1145,8 @@ namespace BilgislemEnvanter
             if (MessageBox.Show("Seçili arıza kaydını silmek istediğinize emin misiniz?", "Onay", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
 
             _db.ArizaSil(_seciliArizaId.Value);
-            _seciliArizaId = null;
             ArizaListesiniYenile();
+            TeslimGecmisiniYenile();
             ArizaCihazOzetiniGoster();
         }
 
@@ -743,6 +1162,12 @@ namespace BilgislemEnvanter
             txtArizaAciklama.Text = row.Cells["Aciklama"].Value?.ToString() ?? "";
             cmbArizaDurum.SelectedItem = row.Cells["Durum"].Value?.ToString() ?? "Acik";
             nudArizaMaliyet.Value = row.Cells["Maliyet"].Value == DBNull.Value ? 0 : Convert.ToDecimal(row.Cells["Maliyet"].Value);
+
+            string alan = row.Cells["TeslimAlan"].Value?.ToString() ?? "";
+            txtTeslimAlan.Text = alan == "-" ? "" : alan;
+
+            string not = row.Cells["CozumNotu"].Value?.ToString() ?? "";
+            txtCozumNotu.Text = not == "-" ? "" : not;
         }
 
         // ==================== BAKIM VE RENKLENDİRME ====================
@@ -761,9 +1186,9 @@ namespace BilgislemEnvanter
                 int kalanGun = Convert.ToInt32(row.Cells["KalanGun"].Value);
 
                 if (kalanGun < 0)
-                    row.DefaultCellStyle.BackColor = Color.MistyRose;      // Gecikmiş (Kırmızı)
+                    row.DefaultCellStyle.BackColor = Color.MistyRose;
                 else if (kalanGun <= 30)
-                    row.DefaultCellStyle.BackColor = Color.LemonChiffon;   // Yaklaşan (Sarı)
+                    row.DefaultCellStyle.BackColor = Color.LemonChiffon;
             }
         }
 
@@ -862,7 +1287,7 @@ namespace BilgislemEnvanter
             lblRaporOzet.Text =
                 $"Toplam Cihaz: {ozet.toplamCihaz} (Hurda: {ozet.hurdaCihaz})   |   " +
                 $"Açık Arıza: {ozet.acikAriza}   |   İşlemde: {ozet.islemdeAriza}   |   " +
-                $"Çözülen: {ozet.cozulenAriza}   |   Bakım: {ozet.toplamBakim}   |   " +
+                $"Çözülen/Teslim: {ozet.cozulenAriza}   |   Bakım: {ozet.toplamBakim}   |   " +
                 $"Toplam Arıza Maliyeti: {ozet.toplamMaliyet:N2} TL";
 
             dgvRaporBirim.DataSource = _db.BirimBazliDagilimGetir();

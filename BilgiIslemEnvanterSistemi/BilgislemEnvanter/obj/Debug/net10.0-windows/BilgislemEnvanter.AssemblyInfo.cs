@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("BilgislemEnvanter")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+4255a80eb44e355997c35a80120b4d7d58593761")]
 [assembly: System.Reflection.AssemblyProductAttribute("BilgislemEnvanter")]
 [assembly: System.Reflection.AssemblyTitleAttribute("BilgislemEnvanter")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
